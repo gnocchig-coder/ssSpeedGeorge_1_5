@@ -1,0 +1,858 @@
+Relazione tecnica – Robot line follower a 8 sensori
+
+Relazione tecnica – Robot line follower a 8 sensori
+
+Relazione tecnica – Robot line follower a 8 sensori
+
+**RELAZIONE TECNICA**
+
+**Robot line follower a 8 sensori**
+
+Arduino Nano R4, driver TB6612FNG, alimentazione a 2S LiPo e controllo PID
+
+Sommario
+
+Sommario	2
+
+1. Introduzione e obiettivi	3
+
+2. Componenti utilizzati	3
+
+3. Sistema di alimentazione	4
+
+3.1 Batteria	4
+
+3.2 Alimentazione della Nano R4 (VIN e linea a 5 V)	4
+
+3.3 Alimentazione diretta dei motori	4
+
+3.4 Condensatori di filtro	5
+
+4. Driver motori TB6612FNG	5
+
+4.1 Piedinatura e collegamenti	6
+
+4.2 Logica di controllo	6
+
+4.3 Limiti elettrici e verifica	7
+
+5. Sensori ed encoder	7
+
+5.1 Sensore di linea a infrarossi	7
+
+5.2 Calibrazione modulo	7
+
+5.2 Encoder dei motori	9
+
+6. Schema del circuito elettrico	9
+
+6.1 Mappa dei pin della Nano R4	9
+
+6.2 Note sullo schema	10
+
+7. Software di controllo	12
+
+7.1 Modifiche al codice rispetto alla versione originale	13
+
+7.2 Verifiche opzionali	14
+
+8. Verifiche, incongruenze e raccomandazioni	14
+
+9. Prove e misure da eseguire (da compilare)	15
+
+10. Conclusioni	16
+
+Riferimenti	16
+
+Appendice A – Codice Arduino rivisto	17
+
+1. Introduzione e obiettivi
+
+Un robot line follower (o seguilinea) è un veicolo autonomo che rileva una linea tracciata sul pavimento tramite sensori a riflessione infrarossa e ne corregge continuamente la traiettoria. Questa relazione descrive la realizzazione di un line follower a due ruote motrici, progettato per essere leggero, veloce e stabile su rettilinei, curve a 90° e angoli acuti.
+
+Il documento raccoglie i componenti scelti e la loro massa, il sistema di alimentazione, il driver dei motori, i sensori e gli encoder, lo schema elettrico completo, l'algoritmo di controllo implementato in Arduino e le verifiche eseguite sui dati dei datasheet (TB6612FNG e Nano R4). Nell'ultima parte sono segnalati alcuni punti da chiarire o correggere.
+
+2. Componenti utilizzati
+
+La tabella 1 elenca i componenti del robot con le caratteristiche principali e la massa dichiarata. Per ball caster, buzzer, interruttore e fusibile la massa non è riportata nella documentazione.
+
+| **Componente** | **Caratteristiche** | **Massa** |
+| --- | --- | --- |
+| **Motori N20 con encoder (2×)** | 6 V, riduttore 1:50, encoder magnetico | 14,47 g cad. (28,94 g) |
+| **Supporti motore Pololu 989 (2×)** | Fissaggio in plastica, staffe 1,62 g + viteria 1,95 g | 3,54 g |
+| **Ruote (2×) e ball ****caster** | Ruote Ø 60 mm con asse da 3 mm; 1 ball caster | 4,29 g (ball Caster) cad. (8,98 g) |
+| **Driver TB6612FNG** | Driver per 2 motori DC, 1,2 A medi / 3,2 A di picco per canale | 2,52 g |
+| **Batteria ****LiPo**** GAONENG GNB 2S** | 7,4 V, 350 mAh, 60C/120C, connettori PH2.0/XT30 | 20,89 g |
+| **Arduino Nano R4** | Renesas RA4M1 (Arm Cortex-M4, 48 MHz), USB-C nativo, logica 5 V, alimentazione dal pin VIN (6–21 V) | 5,89 |
+| **Gruppo sensori di linea IR a 8 canali** | Alta precisione, calibrazione automatica, uscite S1–S8 su A0–A7 | 21,23 g |
+| **Buzzer attivo 5 V** | Collegato a D13 tramite transistor NPN e resistenza da 1 kΩ | n.d. |
+| **Interruttore e fusibile** | Interruttore sul positivo della batteria; fusibile lento 2 A (da confermare) | 5 g |
+
+*Tabella 1 – Elenco dei componenti*
+
+La somma delle masse note (motori, supporti, ruote, driver, batteria e sensori; esclusa la scheda Arduino) è: **28,94 + 3,54 + 8,98 + 2,52 + 20,89 +****5,89+**** 21,23****+5**** = ****96,99**** g**. A questo valore vanno aggiunti, telaio, cablaggio, buzzer,  fusibile. I componenti più pesanti sono i motori (34 %), il gruppo sensori (25 %) e la batteria (24 %). **Il peso totale, pesato****,**** è di ****208**** g**
+
+      
+
+*Figura 1 – Dimensioni del supporto motore N20 (a sinistra) e modulo driver TB6612FNG (a destra)*
+
+3. Sistema di alimentazione
+
+3.1 Batteria
+
+L'energia è fornita da una batteria LiPo a 2 celle in serie. La tensione nominale è 7,4 V (3,7 V per cella), con un valore massimo a piena carica di 8,4 V (4,2 V per cella). L'energia immagazzinata e la corrente erogabile sono:
+
+*E = V · C = 7,4 V · 0,35 Ah ≈ 2,59 Wh*
+
+*I_continua** = 60C · 0,35 Ah = 21 A      **I_picco** = 120C · 0,35 Ah = 42 A*
+
+Le correnti sono ampiamente superiori al fabbisogno del robot, quindi la batteria non è un fattore limitante.
+
+La batteria non ha protezioni contro la scarica profonda e nel robot non c’è alcun monitoraggio della tensione, perché tutti gli ingressi analogici sono usati dai sensori. Le LiPo si danneggiano se scaricate sotto circa 3,0 V per cella (6,0 V in totale) e di norma si smette di usarle intorno a 3,3 V per cella (6,6 V). Il buzzer collegato a D13 serve per le segnalazioni di stato (paragrafo 7) e non può misurare la tensione. Per la bassa tensione si consiglia un allarme a buzzer per batterie 2S, da collegare al connettore di bilanciamento PH2.0: non occupa pin e si ferma la prova quando suona. La Nano R4 richiede almeno 6 V sul pin VIN: con lo stop a 6,6 V resta un margine di 0,6 V (paragrafo 3.2).
+
+3.2 Alimentazione della Nano R4 (VIN e linea a 5 V)
+
+La Nano R4 è alimentata dal pin VIN, collegato al rail della batteria dopo l'interruttore e il fusibile. Il datasheet Arduino indica per VIN un ingresso da 6 a 21 V (7 V tipici); un convertitore interno genera i 5 V. L'alimentazione può arrivare anche dall'USB-C (4,8–5,5 V) e un circuito di selezione sceglie automaticamente la sorgente, quindi si può collegare l'USB per caricare il codice anche con la batteria inserita.
+
+Con la batteria 2S (8,4 V a piena carica, 6,6 V allo stop consigliato) il pin VIN resta nell'intervallo ammesso: **V_****IN,min**** = 6 V**. Con lo stop a 6,6 V il margine è di 0,6 V; sotto 6 V la scheda non è più garantita, e una LiPo a 3,0 V per cella è comunque già scarica.
+
+I 5 V per VCC del driver, gruppo sensori, encoder e buzzer sono prelevati dal pin 5V della Nano R4, che è un'uscita del convertitore interno e non va collegato ad altre sorgenti a 5 V. La corrente che questo pin può fornire non è riportata nella documentazione consultata e va confrontata con l'assorbimento del carico a 5 V (sensori, logica del driver, encoder, buzzer), da misurare con un multimetro in serie.
+
+Il microcontrollore RA4M1 lavora a 5 V. Secondo la documentazione consultata (da verificare sul datasheet) i pin possono fornire al massimo 8 mA ciascuno e circa 60 mA in totale per tutte le uscite: nel progetto i pin di uscita pilotano solo ingressi del driver e la base del transistor del buzzer (circa 4 mA), quindi restano entro il limite. Il convertitore MP1584EN usato nella versione precedente dell'alimentazione è stato eliminato.
+
+3.3 Alimentazione diretta dei motori
+
+Il pin VM del TB6612FNG è collegato direttamente alla batteria, dopo l'interruttore e il fusibile. L'intervallo ammesso dal datasheet (2,5–13,5 V) comprende i 7,4–8,4 V della batteria, quindi il driver lavora entro i limiti. I motori N20, invece, sono da 6 V: la batteria nominale è il 23 % sopra e quella carica il 40 % sopra la tensione nominale.
+
+Per compensare, il codice moltiplica i valori PWM per PWM_SCALE = 6 / 7,4 ≈ 0,81. A batteria nominale i motori ricevono in media 6 V, come con il vecchio rail regolato, e la taratura del PID resta valida. La tabella 2 mostra cosa succede nelle tre condizioni principali.
+
+| **Condizione batteria** | **V_bat** | **PWM per 6 V medi** | **V medi a PWM massimo (scala 0,81)** |
+| --- | --- | --- | --- |
+| Piena carica (4,2 V/cella) | 8,4 V | 71 % (≈ 182/255) | ≈ 6,8 V |
+| Nominale (3,7 V/cella) | 7,4 V | 81 % (≈ 207/255) | ≈ 6,0 V |
+| Stop consigliato (3,3 V/cella) | 6,6 V | 91 % (≈ 232/255) | ≈ 5,3 V |
+
+*Tabella 2 – Tensione media sui motori con alimentazione diretta*
+
+Con la batteria che si scarica la velocità cala gradualmente, senza il limite brusco dei 7 V che avrebbe un convertitore a 6 V. Durante la fase di conduzione del PWM, però, il motore vede l'intera tensione della batteria: la corrente di avviamento e di stallo può arrivare a 1,4 volte quella a 6 V e deve restare sotto 1,0 A per canale (paragrafo 4.3). Per assorbire picchi e tensione di ritorno dei motori servono il condensatore elettrolitico C1 e i ceramici C5 e C7 vicino al driver; l'inversione di polarità si può evitare con un diodo Schottky (ad esempio SS34) o un MOSFET sul positivo.
+
+3.4 Condensatori di filtro
+
+Per ridurre i disturbi generati dai motori e dai picchi di corrente del driver sono previsti i condensatori della tabella 3, da montare il più vicino possibile ai pin che proteggono. C1 deve essere dimensionato per la tensione piena della batteria (8,4 V): un valore di 16 V lascia un margine adeguato.
+
+| **Rif.** | **Valore** | **Linea** | **Posizione** |
+| --- | --- | --- | --- |
+| **C1** | 1000 µF, ≥ 16 V, Ø 13 mm | Batteria / VM | Sul rail della batteria, vicino ai pin VM del driver |
+| **C2** | 100 µF, ≥ 10 V, Ø 10 mm | 5 V logica | Sul rail 5 V, vicino al gruppo sensori |
+| **C3** | 100 nF | 5 V logica | Tra 5V e GND della Nano R4, il più vicino possibile |
+| **C4** | 100 nF | 5 V logica | Tra VCC e GND del TB6612FNG |
+| **C5** | 100 nF | Batteria / VM | Tra VM e GND del TB6612FNG, vicino ai pin motore |
+| **C6** | 100 nF | 5 V logica | Sul rail 5 V, vicino al gruppo sensori |
+| **C7** | 100 nF | Batteria / VM | Disaccoppiamento ad alta frequenza lungo il rail della batteria |
+| **C8, C9** | 100 nF | 5 V logica | Vicino ai connettori dei due encoder (opzionali) |
+
+*Tabella 3 – Condensatori di filtro e disaccoppiamento*
+
+Anche il datasheet del TB6612FNG consiglia, nello schema applicativo, un condensatore elettrolitico da 10 µF e uno ceramico da 0,1 µF su ciascuna alimentazione (VM e VCC), da collegare vicino al circuito integrato.
+
+4. Driver motori TB6612FNG
+
+Il TB6612FNG è un driver Toshiba a doppio ponte H con transistor MOSFET a bassa resistenza di conduzione (0,5 Ω tipici, parte alta più parte bassa). Ogni canale è comandato da due ingressi di direzione (IN1, IN2) e da un ingresso PWM per la velocità. L'integrato include standby, protezione termica e rilevamento di bassa tensione.
+
+*Figura 2 – Schema di collegamento tipico del TB6612FNG (da documentazione)*
+
+4.1 Piedinatura e collegamenti
+
+| **Pin** | **Tipo** | **Collegamento** | **Funzione** |
+| --- | --- | --- | --- |
+| **VM** | Alimentazione | Batteria 7,4–8,4 V (dopo interruttore e fusibile) | Alimentazione motori, 2,5–13,5 V |
+| **VCC** | Alimentazione | 5 V (pin 5V della Nano R4) | Alimentazione logica, 2,7–5,5 V |
+| **GND** | Massa | GND comune | Massa comune di motori e logica |
+| **STBY** | Ingresso | D4 | Alto = driver attivo; ha un pull-down interno, quindi va portato alto |
+| **PWMA / PWMB** | Ingresso | D5 / D6 | PWM di velocità dei canali A e B |
+| **AIN1 / AIN2** | Ingresso | D7 / D8 | Direzione del canale A |
+| **BIN1 / BIN2** | Ingresso | D9 / D10 | Direzione del canale B |
+| **AO1 / AO2** | Uscita | Motore SX (filo bianco / rosso) | Uscite del canale A |
+| **BO1 / BO2** | Uscita | Motore DX (filo bianco / rosso) | Uscite del canale B |
+
+*Tabella 4 – Piedinatura del TB6612FNG e collegamenti all'Arduino*
+
+4.2 Logica di controllo
+
+| **IN1** | **IN2** | **PWM** | **STBY** | **Uscite OUT1 / OUT2** | **Modalità** |
+| --- | --- | --- | --- | --- | --- |
+| H | H | H/L | H | L / L | Freno (short brake) |
+| L | H | H | H | L / H | Antiorario (CCW) |
+| L | H | L | H | L / L | Freno (short brake) |
+| H | L | H | H | H / L | Orario (CW) |
+| H | L | L | H | L / L | Freno (short brake) |
+| L | L | H | H | OFF | Stop (alta impedenza) |
+| H/L | H/L | H/L | L | OFF | Standby (alta impedenza) |
+
+*Tabella 5 – Tabella di verità del ponte H (datasheet Toshiba)*
+
+Nel codice il robot imposta STBY alto, AIN1 = L, AIN2 = H, BIN1 = L, BIN2 = H e regola solo il PWM. Secondo la tabella 5 questa combinazione corrisponde alla rotazione di avanzamento (il verso reale dipende da come sono collegati i fili del motore). Quando il PWM di una ruota vale 0 il ponte entra in modalità freno: la ruota si blocca, il che aiuta a curvare stretto.
+
+4.3 Limiti elettrici e verifica
+
+| **Parametro** | **Valore (datasheet)** | **Nel progetto** |
+| --- | --- | --- |
+| **Tensione motori VM** | 2,5–13,5 V (massimo assoluto 15 V) | 7,4–8,4 V: rispettata |
+| **Tensione logica VCC** | 2,7–5,5 V (massimo assoluto 6 V) | 5 V: rispettata |
+| **Corrente per canale** | 1,0 A (VM ≥ 4,5 V); 1,2 A medi; 3,2 A di picco | Da verificare: lo stallo a 8,4 V è circa 1,4 volte quello a 6 V |
+| **Frequenza PWM massima** | 100 kHz | ≈ 976 Hz su D5 e D6: rispettata |
+| **Livello alto in ingresso** | ≥ 0,7 · VCC = 3,5 V | Uscite Arduino a 5 V: rispettata |
+| **Caduta in conduzione (alto + basso)** | 0,5 V tipici a 1 A; 0,15 V a 0,3 A | Caduta di 0,15 V a 0,3 A: trascurabile rispetto a 7,4 V |
+| **Protezione termica** | Interviene a 175 °C, isteresi 20 °C | Presente nell'integrato |
+
+*Tabella 6 – Confronto tra limiti del TB6612FNG e condizioni di utilizzo*
+
+Il datasheet indica per l'integrato da solo una resistenza termica giunzione-ambiente di 160 °C/W e una potenza dissipabile di 0,78 W. Con la resistenza di conduzione tipica di 0,5 Ω per canale, la potenza dissipata da due canali che erogano la stessa corrente I è:
+
+*P = 2 · **R_on** · I² = 2 · 0,5 **Ω** · I²      **Δ**T = **θ**_ja · P = 160 °C/W · P*
+
+| **Corrente per canale** | **Potenza dissipata** | **Aumento di temperatura** |
+| --- | --- | --- |
+| 0,3 A | 0,09 W | ≈ 14 °C |
+| 0,5 A | 0,25 W | ≈ 40 °C |
+| 1,0 A | 1,00 W (oltre i 0,78 W ammessi) | ≈ 160 °C |
+
+*Tabella 7 – Stima della dissipazione del driver (valori indicativi)*
+
+A correnti tipiche di un motore N20 (frazioni di ampere) il driver lavora senza problemi. Se i motori si bloccano e assorbono vicino a 1 A per canale, il driver si scalda molto e l'integrato non dovrebbe restare in queste condizioni. La corrente di stallo dei motori non è riportata nella documentazione e andrebbe misurata o controllata nella scheda tecnica del motore.
+
+5. Sensori ed encoder
+
+5.1 Sensore di linea a infrarossi
+
+Il gruppo sensori è composto da otto canali a riflessione infrarossa disposti in fila sotto il robot. Ogni canale restituisce un valore analogico: alto sul bianco, basso sul nero. Il modulo può essere letto in modalità GPIO (digitale/analogica), I²C o seriale e supporta la calibrazione automatica. Nel progetto si usano le uscite analogiche collegate agli ingressi analogici dell'Arduino. Scheda del prodotto su [Yahboom 8 Channel Infrared Tracking Sensor Module](https://www.yahboom.store/products/8-lp?_pos=1&_psq=8-Channel+Tracking+Module&_psid=1bf2af286&_ss=e)
+
+5.2 Calibrazione modulo
+
+Il gruppo sensori è composto da otto canali a riflessione infrarossa disposti in fila sotto il robot. Ogni canale restituisce un valore analogico: alto sul bianco, basso sul nero. Il modulo può essere letto in modalità GPIO (digitale/analogica), I²C o seriale e supporta la calibrazione automatica. Nel progetto si usano le uscite analogiche collegate agli ingressi analogici dell'Arduino.** ****1. Il modulo non resiste alla luce ambiente.** Nella tabella del produttore la riga "Interference resistance" dice **"Not Anti-****interference****"**. Il riassunto precedente parlava invece di riduzione delle interferenze grazie alla schermatura. Vale la scheda ufficiale. Questo conferma quello che è successo: sole e superficie lucida influenzano i sensori. La barra va quindi ombreggiata (una "gonna" di cartoncino nero attorno ai sensori) e la calibrazione fatta sul posto, con la luce di quel momento.
+
+**2. La calibrazione va fatta con tutte le sonde su una superficie nera.** I passi della scheda sono:
+
+1. appoggia il modulo all'**altezza di lavoro** e lascialo fermo **10 secondi**, per far stabilizzare i dati;
+
+2. **tieni premuto il tasto Key** finché si accende il LED rosso;
+
+3. con **tutte le sonde sul nero**, aspetta 3 secondi e premi Key una volta;
+
+4. con **tutte le sonde sul bianco**, aspetta 3 secondi e premi Key una volta. Il LED passa da lampeggiante a fisso.
+
+Con una linea da 15 mm solo 1–2 sonde stanno sul nero, quindi per questa procedura serve **una zona nera larga** (almeno 9–10 cm), dello stesso materiale della pista, e una zona bianca grande allo stesso modo. Su una linea sottile le altre sonde leggerebbero bianco e il "nero" registrato sarebbe sbagliato. Una fonte riporta che a calibrazione riuscita il LED si spegne e un'altra che diventa fisso: controlla sul tuo modulo, e se lampeggia lento la calibrazione è fallita.
+
+*Figura 3 – Modulo sensore di linea a infrarossi*
+
+5.2 Encoder dei motori
+
+Ogni motore N20 ha un encoder magnetico in quadratura con due canali, A e B. I canali A sono collegati ai due pin con interrupt esterno dell'ATmega328P (D2 = INT0 e D3 = INT1), che permettono di contare gli impulsi senza perdere eventi. I canali B servono a ricavare il verso di rotazione.
+
+| **Encoder** | **Canale** | **Pin Arduino** | **Colore filo** |
+| --- | --- | --- | --- |
+| Sinistro (SX) | A | D2 (INT0) | Giallo |
+| Sinistro (SX) | B | D12 | Verde |
+| Destro (DX) | A | D3 (INT1) | Giallo |
+| Destro (DX) | B | D11 | Verde |
+
+*Tabella 8 – Collegamenti degli encoder*
+
+Gli encoder sono cablati ma il codice non li usa. Vanno tenuti se sono previsti per sviluppi futuri (controllo di velocità, odometria); altrimenti si possono rimuovere insieme a C8 e C9 per risparmiare massa. Con gli encoder si potrebbe mantenere costante la velocità delle ruote al calare della tensione della batteria.
+
+La velocità lineare del robot si ricava dalla velocità di rotazione n delle ruote (in giri al minuto) e dal diametro D = 60 mm:
+
+*v = π · D · n / 60 = π · 0,060 m · n / 60*
+
+Ogni giro di ruota percorre π · 0,060 ≈ 0,188 m, quindi ogni 100 giri/min corrispondono a circa 0,314 m/s. La velocità a vuoto del motore non è indicata nella documentazione, quindi non è possibile calcolare qui la velocità massima del robot.
+
+6. Schema del circuito elettrico
+
+Lo schema completo del robot è riportato nella figura 4, nella pagina successiva in orizzontale per mantenerlo leggibile. Mostra la batteria con interruttore e fusibile, il rail a 7,4 V che alimenta direttamente il pin VM del driver e il pin VIN della Nano R4, la linea a 5 V generata dalla R4 per driver, sensori, encoder e buzzer, il collegamento tra Nano R4 e TB6612FNG, i motori con i loro encoder, il gruppo sensori a 8 canali e il buzzer.
+
+6.1 Mappa dei pin della Nano R4
+
+Pinout Arduino Nano R4 1
+
+| **Pin** | **Collegato a** | **Funzione** |
+| --- | --- | --- |
+| **D2** | Encoder SX canale A  GIALLO | Interrupt INT0 |
+| **D3** | Encoder DX canale A GIALLO | Interrupt INT1 |
+| **D4** | TB6612 STBY | Abilitazione del driver |
+| **D5** | TB6612 PWMA | PWM motore SX |
+| **D6** | TB6612 PWMB | PWM motore DX |
+| **D7 / D8** | TB6612 AIN1 / AIN2 | Direzione motore SX |
+| **D9 / D10** | TB6612 BIN1 / BIN2 | Direzione motore DX |
+| **D11** | Encoder DX canale B VERDE | Verso di rotazione DX |
+| **D12** | Encoder SX canale B VERDE | Verso di rotazione SX |
+| **D13** | Buzzer BZ1 (tramite Q1 e R3) | Segnalazioni acustiche (D13 è anche il pin del LED integrato) |
+| **A0–A3** | Gruppo sensori S1–S4 | Ingressi analogici di linea |
+| **A4–A7** | Gruppo sensori S5–S8 | Ingressi analogici di linea (A6 e A7 sono solo analogici) |
+| **5V / GND** | Linea 5 V (uscita della R4) / massa comune | Alimentazione di driver, sensori, encoder e buzzer |
+| **VIN** | Rail batteria (7,4–8,4 V) | Ingresso di alimentazione della R4, 6–21 V |
+
+*Tabella 9 – Assegnazione dei pin*
+
+6.2 Note sullo schema
+
+- La batteria alimenta, dopo l'interruttore SW1 e il fusibile F1, il rail a 7,4 V: da lì partono il pin VM del driver (con C1, C5 e C7) e il pin VIN della Nano R4.
+
+- La Nano R4 genera i 5 V con il convertitore interno e li fornisce dal pin 5V a VCC del driver, gruppo sensori, encoder e buzzer. Il pin 5V è un'uscita e non va collegato ad altre sorgenti a 5 V. L'USB si può collegare anche con la batteria inserita.
+
+- Il fusibile F1 è un lento da 2 A, valore di partenza da confermare misurando la corrente di stallo dei due motori (il limite del driver è 1,2 A per canale).
+
+- Il buzzer è un modello attivo da 5 V. Il transistor NPN Q1 (ad esempio 2N2222 o BC547) con R3 = 1 kΩ sulla base evita di caricare il pin D13, che sulla Nano R4 non dovrebbe fornire più di 8 mA (la base ne assorbe circa 4). Va montato vicino alla Nano R4, con il foro del suono verso l'alto e lontano dai sensori, per tenere i fili corti. Sul Nano classico D13 pilota anche il LED integrato e il bootloader lo fa lampeggiare a ogni reset, quindi il buzzer emette un breve bip; sulla R4 questo comportamento va verificato.
+
+- I sensori S1–S8 sono collegati ad A0–A7 nello stesso ordine usato dal codice. Non c'è il display OLED né il partitore di misura della batteria, quindi la tensione della batteria non viene monitorata.
+
+*Figura 4 – Schema elettrico complessivo del robot (tutti i simboli di massa sono collegati al GND comune; C2, C6, C8, C9 e il condensatore da 100 **nF** dei sensori non sono disegnati)*
+
+7. Software di controllo
+
+Il programma Arduino implementa un controllo PID sulla posizione della linea rispetto al centro del sensore. Il funzionamento si divide nelle fasi seguenti.
+
+- **Calibrazione. **Per 3 secondi all'avvio il robot ruota sul posto (destra, sinistra, destra) mentre legge i canali e memorizza minimo e massimo di ciascuno; poi si ferma e attende 1 secondo prima di partire.
+
+- **Normalizzazione. **Ogni lettura viene riportata tra 0 e 1 con i valori di calibrazione e poi invertita, in modo che il nero valga 1.
+
+- **Posizione. **La posizione della linea è la media pesata dei canali, con pesi da −3,5 a +3,5 a passo 1. I canali con valore normalizzato sotto 0,15 sono azzerati (rumore sul bianco). Se la somma dei valori scende sotto 0,25 la linea è considerata persa e l'errore viene posto a ±4 nella direzione dell'ultimo errore; se la linea manca per più di 1,5 s il robot si ferma.
+
+- **Controllo PID. **L'errore è la posizione stessa; l'integrale è limitato a ±40 e la correzione a ±130. L'integrale è azzerato quando la linea è persa e quando l'errore cambia segno.
+
+- **Velocità dinamica. **La velocità di base diminuisce con l'errore (più rallentamento in curva) e riceve un piccolo aumento sui rettilinei.
+
+- **Comando dei motori. **Le velocità delle due ruote sono ottenute sommando e sottraendo la correzione alla velocità di base e sono moltiplicate per PWM_SCALE = 0,81 prima di essere inviate ai pin PWM (alimentazione diretta dalla batteria).
+
+- **Segnalazioni acustiche. **Un bip prima della calibrazione, due bip alla fine, bip intermittente quando il robot si ferma per linea persa; il suono si spegne se la linea viene ritrovata.
+
+*posizione = Σ (**norm_i** · **peso_i**) / Σ **norm_**i**      errore** = posizione*
+
+*correzione = **Kp·e** + **Ki·Σe** + **Kd**·(**e − **e_prec**)*
+
+*v_base** = 250 − 30·|e**|  (**+10 se |e| **<** 0,3**),   **limitata tra 140 e 250*
+
+*PWM_SX = 0,81 · (**v_base** + **correzione)   **   PWM_DX = 0,81 · (**v_base** − correzione)*
+
+| **Parametro** | **Valore** | **Nota** |
+| --- | --- | --- |
+| **Velocità di base (****baseSpeed****)** | 250 | Massimo 255, prima della scala PWM |
+| **Kp** | **24** | Proporzionale |
+| **Ki** | **0,0015** | Integrale, limitato a ±40 |
+| **Kd** | **22** | Derivativo |
+| **Limite della correzione** | ±130 | Evita inversioni nelle curve |
+| **Velocità dinamica** | 140–250 | Riduzione di 30 per unità di errore |
+| **Pesi dei sensori** | −3,5 … +3,5 | Passo 1, otto canali |
+| **Soglia linea persa** | 0,25 | Errore forzato a ±4 |
+| Soglia rumore canale | 0,15 | Canali sotto soglia azzerati |
+| Arresto di sicurezza | 1,5 s | Dopo linea persa continuativa |
+| **Velocità di calibrazione** | 80 | PWM reale per la rotazione sul posto |
+| **Scala PWM (PWM_SCALE)** | **0,81** | 6 V / 7,4 V: compensa l'alimentazione diretta |
+| **Buzzer** | D13 | Bip di stato e allarme di linea persa |
+
+*Tabella 10 – Parametri principali del programma*
+
+Alcuni esempi numerici, trascurando il termine derivativo e quello integrale:
+
+| **Errore e** | **Correzione** | **v_base** | **PWM SX** | **PWM DX** |
+| --- | --- | --- | --- | --- |
+| 0 (linea al centro) | 0 | 250 | 250 | 250 |
+| 2,0 | 48 | 190 | 238 | 142 |
+| 3,5 (solo sensore estremo) | 84 | 145 | 229 | 61 |
+
+*Tabella 11 – Esempi di calcolo delle velocità (valori prima della scala PWM_SCALE = 0,81)*
+
+Con e = 0 il PWM calcolato è 250/255. Dopo la scala 0,81 diventa circa 202/255, cioè il 79 % della tensione della batteria: circa 5,9 V medi a 7,4 V e 6,7 V a 8,4 V. Sull'Arduino Nano classico una lettura degli 8 canali dura circa 0,83 ms (13 cicli ADC a 125 kHz, circa 104 µs ciascuno) e, sommando il delay di 1 ms, il ciclo di controllo gira dell'ordine di 500 volte al secondo. Sulla Nano R4 il tempo di ciclo va rimisurato.
+
+Osservazione sul PID: con Ki = 0,0015 e integrale limitato a ±40, il termine integrale vale al massimo 0,06 sulla correzione (che arriva a ±130), quindi è trascurabile e il controllo è di fatto un PD. Si può lasciare così oppure porre Ki = 0 per semplificare la messa a punto.
+
+7.1 Modifiche al codice rispetto alla versione originale
+
+| **N.** | **Problema** | **Modifica** | **Motivo** |
+| --- | --- | --- | --- |
+| 1 | Calibrazione a robot fermo: se il sensore non viene spostato a mano, minimo e massimo di ogni canale restano quasi uguali. | Rotazione sul posto per 3 s con PWM 80 (parametro CAL_SPIN), poi pausa di 1 s. | Ogni canale vede bianco e nero; si ha il tempo di togliere le mani prima della partenza. |
+| 2 | Stima: con qualche conteggio di rumore sul bianco e una differenza bianco-nero di poche centinaia di conteggi, ogni canale può restare tra 0,01 e 0,05. Su otto canali la somma supera facilmente la soglia 0,02, quindi la linea risulta «mai persa». | Azzeramento dei canali sotto 0,15 e soglia di linea persa portata a 0,25. | Rende attivo il recupero della linea persa e riduce lo spostamento della posizione. |
+| 3 | L'integrale continua ad accumularsi mentre la linea è persa. | Azzeramento quando la linea è persa o l'errore cambia segno. | Evita scatti quando la linea viene ritrovata. |
+| 4 | Se esce dal percorso il robot continua a girare all'infinito. | Stop dopo 1,5 s di linea persa (parametro LOST_TIMEOUT). | Sicurezza; riparte da solo se ritrova la linea. |
+| 5 | I pin dei sensori sono un array modificabile. | Dichiarato const int. | Buona pratica, nessun effetto sul funzionamento. |
+| 6 | I motori da 6 V sono alimentati direttamente dalla batteria (7,4–8,4 V). | Velocità moltiplicate per PWM_SCALE = 0,81 (6 V / 7,4 V) al momento di scrivere i PWM. | A batteria nominale i motori ricevono in media 6 V e la taratura del PID resta valida. |
+| 7 | Nessuna segnalazione acustica dello stato del robot. | Buzzer su D13: un bip prima della calibrazione, due alla fine, bip intermittente se il robot si ferma per linea persa. | Si capisce lo stato del robot senza display né computer. |
+
+*Tabella 12 – Modifiche al codice (righe rosse nell'Appendice A: novità di questa revisione)*
+
+7.2 Verifiche opzionali
+
+- Lettura ADC: se i valori dei canali risultano instabili, si può leggere due volte ogni canale e scartare la prima lettura. Il ciclo passa da circa 0,83 ms a circa 1,7 ms e Kd va rimesso a punto.
+
+- Frequenza PWM: sull'Arduino Nano classico D5 e D6 usano il Timer0 (circa 976 Hz) e cambiarla altera anche millis() e delay(). Sulla Nano R4 la frequenza di default va verificata nella documentazione del core, che permette di regolare risoluzione e frequenza del PWM.
+
+- Messa a punto: partire da una velocità di base più bassa (ad esempio 150), regolare prima Kp, poi Kd, e solo dopo alzare la velocità.
+
+- Nano R4: nell'IDE installare il pacchetto schede «Arduino UNO R4 Boards» e selezionare la Nano R4. Il codice imposta esplicitamente l'ADC a 10 bit, come sull'AVR, quindi le soglie restano valide.
+
+- Con la R4 il ciclo di controllo cambia: rimisurare il tempo di ciclo e rifare la messa a punto di Kd.
+
+8. Verifiche, incongruenze e raccomandazioni
+
+Con la configurazione aggiornata (8 sensori su A0–A7, senza display né partitore, motori alimentati dalla batteria, Nano R4 alimentata dal VIN) codice e cablaggio coincidono. Dal confronto con i datasheet restano i punti della tabella 13.
+
+| **Argomento** | **Cosa risulta** | **Azione consigliata** |
+| --- | --- | --- |
+| **Encoder** | Collegati a D2, D3, D11, D12 ma non usati nel codice | Utilizzarli per il controllo di velocità o rimuoverli |
+| **Tensione minima VM** | Il riassunto indica 2,2 V; il datasheet Toshiba indica 2,5 V | Correggere il valore in 2,5 V |
+| **Motori N20 da 6 V** | Alimentati a 7,4–8,4 V (+23 % / +40 %) | PWM_SCALE = 0,81; controllare la temperatura dei motori e la corrente di stallo (limite del driver 1,0 A per canale) |
+| **Calibrazione** | Nella versione originale i motori erano fermi nei 2 s iniziali | Rotazione sul posto durante la calibrazione (inclusa nel codice) |
+| **Soglia linea persa** | 0,02 era troppo bassa: la linea non risultava mai persa | Portata a 0,25, con canali sotto 0,15 azzerati |
+| **Batteria** | Nessun monitoraggio della tensione né protezione dalla scarica profonda; il buzzer su D13 non può misurarla | Allarme 2S sul connettore di bilanciamento (circa 6,6 V) e controllo prima di ogni prova |
+| **Protezioni** | Il datasheet raccomanda un fusibile; manca la protezione contro la polarità invertita | Fusibile lento da 2 A (da confermare) e interruttore; valutare un diodo Schottky o un MOSFET |
+| **Corrente dei motori** | La corrente di stallo non è stata misurata | Misurarla con un multimetro e confrontarla con 1,0 A per canale |
+| **Nano R4: alimentazione** | Il pin 5V è un'uscita; la corrente che può fornire non è stata verificata | Misurare l'assorbimento del carico a 5 V e confrontarlo con il datasheet |
+| **Nano R4: tempo di ciclo** | ADC e processore diversi dall'AVR: ciclo ed effetto di Kd cambiano | Rimisurare il tempo di ciclo e ritarare Kd |
+
+*Tabella 13 – Punti da verificare*
+
+9. Prove e misure da eseguire (da compilare)
+
+La relazione descrive il progetto ma non riporta ancora i risultati delle prove. Si propone di compilare la tabella 14 con i dati misurati su pista e di eseguire le misure elencate sotto.
+
+| **Prova** | **Condizioni** | **Risultato** | **Note** |
+| --- | --- | --- | --- |
+| Giro completo | baseSpeed = 250 |  |  |
+| Giro completo | PWM_scale=0,81 |  |  |
+| Giro completo | baseSpeed = 250 |  |  |
+| Giro completo | PWM_scale=1.0 |  |  |
+| Giro completo | baseSpeed = 255 |  |  |
+| Giro completo | PWM_scale=1.0 |  |  |
+|  |  |  |  |
+| Curva a 90° | baseSpeed = … |  |  |
+| Angolo acuto | baseSpeed = … |  |  |
+| Interruzione della linea | Arresto dopo 1,5 s |  |  |
+
+*Tabella 14 – Modello per i risultati delle prove*
+
+| **Prova** | **Volt batteria** A vuoto collegata | **Volt uscita 5V Arduino** | **Volt Ingresso VM Driver** | **Volt ingresso 5V Driver** | **Volt ** **Motori** |
+| --- | --- | --- | --- | --- | --- |
+| A casa | 8,12 | 4,97 | 8,12 | 4,97 | 4,97 |
+| Prima della prova |  |  |  |  |  |
+| Dopo 10 minuti |  |  |  |  |  |
+| Dopo 20 minuti |  |  |  |  |  |
+| Dopo 30 minuti |  |  |  |  |  |
+|  |  |  |  |  |  |
+|  |  |  |  |  |  |
+
+- Tensione sul pin 5V della Nano R4 con i motori in funzione, corrente assorbita dal carico a 5 V e tensione ai morsetti dei motori sotto carico.
+
+- Corrente assorbita dai motori in marcia e in stallo (multimetro in serie).
+
+- Tensione della batteria all'inizio e alla fine di ogni prova.
+
+- Temperatura del TB6612FNG e dei motori dopo una prova lunga.
+
+- Massa totale del robot completo: 182 g
+
+10. Conclusioni
+
+Il robot unisce componenti leggeri (massa dei componenti principali, esclusa la scheda Arduino: 86,10 g) a un controllo PID con velocità adattiva. I valori verificati sui datasheet mostrano che il driver TB6612FNG opera entro i limiti nelle condizioni di progetto. La Nano R4 alimentata dal pin VIN con la batteria elimina il convertitore MP1584EN e il limite dei 7 V per i 6 V; con PWM_SCALE = 0,81 il PID mantiene la taratura a batteria nominale. Restano da misurare la corrente di stallo dei motori e il carico a 5 V sul pin della R4, da ritarare il PID per il nuovo tempo di ciclo e da proteggere la batteria dalla scarica profonda con un allarme dedicato. Chiariti questi punti, il sistema è pronto per la messa a punto in pista.
+
+Riferimenti
+
+- MP1584EN Buck Converter, scheda tecnica (matts-electronics.com): usato nella versione precedente dell'alimentazione.
+
+- Toshiba TB6612FNG, Driver IC for Dual DC Motor, datasheet del 09/05/2008.
+
+- Arduino Nano R4 (ABX00142), datasheet Arduino.
+
+- Riassunto del progetto (febbraio) e codice Arduino «codice8sensoripasqua2.ino».
+
+Appendice A – Codice Arduino rivisto
+
+Le righe in rosso sono le novità di questa revisione (Nano R4 alimentata dal VIN; nel file .ino sono segnate con [NUOVO]). Le modifiche delle revisioni precedenti sono segnate con [MOD].
+
+/********************************************************
+
+ * LINE FOLLOWER 8 SENSORI - VERSIONE STABILE + VELOCE
+
+ * Scheda: Arduino Nano R4 alimentata dal pin VIN (batteria 2S).
+
+ * Motori direttamente dalla batteria (VM), 5 V dal pin 5V della R4.
+
+ * Buzzer su D13.
+
+ * [MOD]   = modifiche delle revisioni precedenti
+
+ * [NUOVO] = modifiche di questa revisione (Nano R4)
+
+ ********************************************************/
+
+// ---------------- MOTORI ----------------
+
+#define STBY 4
+
+#define AIN1 7
+
+#define AIN2 8
+
+#define PWMA 5
+
+#define BIN1 9
+
+#define BIN2 10
+
+#define PWMB 6
+
+#define BUZZER 13   // [MOD] buzzer attivo 5 V tramite transistor NPN
+
+// ---------------- SENSORI ----------------
+
+const int sensorPins[8] = {A0,A1,A2,A3,A4,A5,A6,A7};   // [MOD] const: i pin non cambiano
+
+// ---------------- PARAMETRI ----------------
+
+int baseSpeed = 250;     // velocità più alta nei rettilinei
+
+int maxSpeed  = 255;
+
+// PID ottimizzato
+
+float Kp = 24;
+
+float Ki = 0.0015;
+
+float Kd = 22;
+
+float lastError = 0;
+
+float integral = 0;
+
+// ---------------- PESI ----------------
+
+// meno estremi → evita inversioni negli angoli acuti
+
+float weights[8] = {-3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5};
+
+// >>> [MOD] nuovi parametri
+
+const bool  CAL_SPIN     = true;   // true = durante la calibrazione il robot ruota sul posto
+
+const int   CAL_SPEED    = 80;     // [MOD] PWM reale per la rotazione di calibrazione (era 100)
+
+const float NOISE_CUT    = 0.15;   // sotto questo valore il canale è considerato "bianco"
+
+const float MIN_SUM      = 0.25;   // somma minima dei canali per dire "linea presente" (era 0.02)
+
+const unsigned long LOST_TIMEOUT = 1500;  // ms di linea persa dopo i quali il robot si ferma
+
+unsigned long lostSince = 0;
+
+// <<<
+
+// >>> [MOD] motori alimentati direttamente dalla batteria
+
+// I motori N20 sono da 6 V. Con la batteria nominale (7,4 V) la scala 6/7,4 = 0,81
+
+// riproduce l'effetto dei 6 V stabilizzati usati per tarare il PID.
+
+// A 8,4 V i motori ricevono in media circa 6,8 V; a 6,6 V circa 5,3 V.
+
+const float PWM_SCALE = 0.81;
+
+// <<<
+
+// ---------------- CALIBRAZIONE ----------------
+
+int minVal[8];
+
+int maxVal[8];
+
+// >>> [MOD] funzione per il buzzer (bloccante: usare solo a robot fermo)
+
+void beep(int ms) {
+
+  digitalWrite(BUZZER, HIGH);
+
+  delay(ms);
+
+  digitalWrite(BUZZER, LOW);
+
+}
+
+// <<<
+
+// >>> [MOD] funzioni di supporto
+
+void setForward() {
+
+  digitalWrite(AIN1, LOW);
+
+  digitalWrite(AIN2, HIGH);
+
+  digitalWrite(BIN1, LOW);
+
+  digitalWrite(BIN2, HIGH);
+
+}
+
+void updateCalibration() {
+
+  for (int i = 0; i < 8; i++) {
+
+    int val = analogRead(sensorPins[i]);
+
+    if (val < minVal[i]) minVal[i] = val;
+
+    if (val > maxVal[i]) maxVal[i] = val;
+
+  }
+
+}
+
+void calibrate() {
+
+  unsigned long start = millis();
+
+  if (!CAL_SPIN) {
+
+    // comportamento originale: robot fermo, sensori spostati a mano su bianco e nero
+
+    while (millis() - start < 3000) updateCalibration();
+
+    return;
+
+  }
+
+  // rotazione sul posto: destra 0,75 s, sinistra 1,5 s, destra 0,75 s (torna in posizione)
+
+  while (millis() - start < 3000) {
+
+    unsigned long t = millis() - start;
+
+    bool toRight = (t < 750) || (t >= 2250);
+
+    if (toRight) {            // ruota SX avanti, ruota DX indietro
+
+      digitalWrite(AIN1, LOW);  digitalWrite(AIN2, HIGH);
+
+      digitalWrite(BIN1, HIGH); digitalWrite(BIN2, LOW);
+
+    } else {                  // ruota SX indietro, ruota DX avanti
+
+      digitalWrite(AIN1, HIGH); digitalWrite(AIN2, LOW);
+
+      digitalWrite(BIN1, LOW);  digitalWrite(BIN2, HIGH);
+
+    }
+
+    analogWrite(PWMA, CAL_SPEED);
+
+    analogWrite(PWMB, CAL_SPEED);
+
+    updateCalibration();
+
+  }
+
+  analogWrite(PWMA, 0);
+
+  analogWrite(PWMB, 0);
+
+  setForward();
+
+}
+
+// <<<
+
+// ---------------- SETUP ----------------
+
+void setup() {
+
+  // >>> [NUOVO] Nano R4: ADC a 10 bit come sull'AVR (valori 0-1023, soglie invariate)
+
+#if defined(ARDUINO_ARCH_RENESAS) || defined(ARDUINO_ARCH_RENESAS_UNO)
+
+  analogReadResolution(10);
+
+#endif
+
+  // <<<
+
+  pinMode(STBY, OUTPUT);
+
+  digitalWrite(STBY, HIGH);
+
+  pinMode(AIN1, OUTPUT);
+
+  pinMode(AIN2, OUTPUT);
+
+  pinMode(BIN1, OUTPUT);
+
+  pinMode(BIN2, OUTPUT);
+
+  pinMode(PWMA, OUTPUT);
+
+  pinMode(PWMB, OUTPUT);
+
+  pinMode(BUZZER, OUTPUT);                              // [MOD]
+
+  digitalWrite(BUZZER, LOW);                            // [MOD]
+
+  // direzione forward
+
+  setForward();                                         // [MOD] usa la funzione
+
+  // inizializza min/max
+
+  for(int i=0;i<8;i++){
+
+    minVal[i] = 1023;
+
+    maxVal[i] = 0;
+
+  }
+
+  // -------- CALIBRAZIONE AUTOMATICA --------
+
+  beep(150);                                            // [MOD] un bip: sta per iniziare la calibrazione
+
+  delay(500);                                           // [MOD] tempo per allontanare le mani
+
+  calibrate();                                          // [MOD] rotazione sul posto
+
+  beep(100); delay(100); beep(100);                     // [MOD] due bip: calibrazione finita
+
+  delay(1000);                                          // [MOD] pausa prima della partenza
+
+}
+
+// ---------------- LOOP ----------------
+
+void loop() {
+
+  float position = 0;
+
+  float sum = 0;
+
+  // -------- LETTURA + NORMALIZZAZIONE --------
+
+  for(int i=0;i<8;i++){
+
+    int raw = analogRead(sensorPins[i]);
+
+    float norm = (float)(raw - minVal[i]) /
+
+                 (float)(maxVal[i] - minVal[i] + 1);
+
+    norm = constrain(norm, 0, 1);
+
+    // inverti (nero = 1)
+
+    norm = 1 - norm;
+
+    if (norm < NOISE_CUT) norm = 0;                     // [MOD] azzera il rumore sul bianco
+
+    position += norm * weights[i];
+
+    sum += norm;
+
+  }
+
+  float error;
+
+  if(sum > MIN_SUM){                                    // [MOD] soglia 0.25 invece di 0.02
+
+    position /= sum;
+
+    error = position;
+
+    if (lostSince != 0) {                               // [MOD] linea ritrovata
+
+      digitalWrite(BUZZER, LOW);                        // [MOD]
+
+      lostSince = 0;                                    // [MOD]
+
+    }
+
+  } else {
+
+    // linea persa → continua a girare nella direzione precedente
+
+    error = (lastError > 0) ? 4 : -4;
+
+    integral = 0;                                       // [MOD] anti-windup
+
+    // >>> [MOD] arresto di sicurezza se la linea manca troppo a lungo
+
+    if (lostSince == 0) lostSince = millis();
+
+    if (millis() - lostSince > LOST_TIMEOUT) {
+
+      analogWrite(PWMA, 0);
+
+      analogWrite(PWMB, 0);
+
+      digitalWrite(BUZZER, (millis() / 250) % 2);       // [MOD] bip intermittente
+
+      return;
+
+    }
+
+    // <<<
+
+  }
+
+  // -------- PID --------
+
+  if (error * lastError < 0) integral = 0;              // [MOD] azzera l'integrale se l'errore cambia segno
+
+  integral += error;
+
+  integral = constrain(integral, -40, 40);
+
+  float derivative = error - lastError;
+
+  float correction =
+
+      Kp*error +
+
+      Ki*integral +
+
+      Kd*derivative;
+
+  // correzione più contenuta → evita inversioni
+
+  correction = constrain(correction, -130, 130);
+
+  lastError = error;
+
+  // -------- VELOCITÀ DINAMICA OTTIMIZZATA --------
+
+  int dynamicBase = baseSpeed - abs(error)*30;
+
+  // boost nei rettilinei
+
+  if (abs(error) < 0.3) {
+
+      dynamicBase += 10;
+
+  }
+
+  dynamicBase = constrain(dynamicBase, 140, baseSpeed);
+
+  int leftSpeed  = dynamicBase + correction;
+
+  int rightSpeed = dynamicBase - correction;
+
+  leftSpeed  = constrain(leftSpeed, 0, maxSpeed);
+
+  rightSpeed = constrain(rightSpeed, 0, maxSpeed);
+
+  analogWrite(PWMA, (int)(leftSpeed  * PWM_SCALE));     // [MOD] scala per l'alimentazione diretta
+
+  analogWrite(PWMB, (int)(rightSpeed * PWM_SCALE));     // [MOD]
+
+  delay(1);
+
+}
+
+Pagina 9
+
+Pagina 1
+
+Pagina 8

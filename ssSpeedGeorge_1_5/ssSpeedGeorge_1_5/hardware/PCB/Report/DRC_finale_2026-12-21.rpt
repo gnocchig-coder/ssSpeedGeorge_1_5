@@ -1,0 +1,23 @@
+** Drc report for ssSpeedGeorge_1_5.csv.kicad_pcb **
+** Created on 2026-12-21T15:21:06 **
+** Report includes: Errors, Warnings **
+
+** Found 0 DRC violations **
+
+** Found 0 unconnected pads **
+
+** Found 1 Footprint errors **
+[footprint_symbol_mismatch]: (U2) non corrisponde al valore del simbolo (U2)
+    Local override; warning
+    @(147.0000 mm, 69.8800 mm): Footprint U2
+
+** Ignored checks **
+    - Footprint has no courtyard defined
+    - Track endpoint not centered on via
+    - Tuning profile track geometries
+    - Footprint doesn't match symbol's footprint filters
+    - PTH inside courtyard
+    - NPTH inside courtyard
+    - Footprint component type doesn't match footprint pads
+
+** End of Report **
