@@ -2532,7 +2532,7 @@
 				)
 			)
 		)
-		(property "Value" "U2"
+		(property "Value" "TB6612FNG"
 			(at 7.5 4.5 0)
 			(unlocked yes)
 			(layer "F.Fab")

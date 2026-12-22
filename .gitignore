@@ -1,0 +1,12 @@
+# KiCad: file temporanei, copie di sicurezza, impostazioni locali
+*-backups/
+_autosave-*
+*.bak
+*-bak
+*-rescue.*
+*.lck
+~*.lck
+fp-info-cache
+*.kicad_prl
+# Arduino
+build/
